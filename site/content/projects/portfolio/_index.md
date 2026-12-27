@@ -84,6 +84,12 @@ photos:
     height: 4000
     caption: ''
     downloadable: false
+  - id: '032'
+    key: portfolio/032
+    width: 6000
+    height: 4000
+    caption: ''
+    downloadable: false
   - id: '030'
     key: portfolio/030
     width: 6000
@@ -97,12 +103,6 @@ photos:
     caption: Uplift
     downloadable: false
     body: El Pais Grande del Sur
-  - id: '032'
-    key: portfolio/032
-    width: 6000
-    height: 4000
-    caption: ''
-    downloadable: false
   - id: '033'
     key: portfolio/033
     width: 6000
@@ -122,6 +122,7 @@ photos:
     caption: ''
     downloadable: false
 ---
+
 
 
 
