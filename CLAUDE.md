@@ -184,7 +184,7 @@ Publishing photos happens through the **admin UI** (at `photos.ctsmith.org/admin
 
 ## Versioning
 
-Source of truth is `package.json`. When bumping the version, update `package.json` **and** `wrangler.toml [vars] PACKAGE_VERSION` together. `site/data/version.yaml` is generated at build time by `scripts/write-version.js` — do not commit it (it is gitignored). Current version: **1.7.0**
+Source of truth is `package.json`. When bumping the version, update `package.json` **and** `wrangler.toml [vars] PACKAGE_VERSION` together. `site/data/version.yaml` is generated at build time by `scripts/write-version.js` — do not commit it (it is gitignored). Current version: **1.7.1**
 
 ---
 
@@ -337,7 +337,7 @@ All routes implemented in `functions/api/[[route]].js`. Write routes stage to `_
 
 - `admin/public/index.html` is the source; `site/static/admin/index.html` is an identical copy. No build step, no dependencies beyond the Schibsted Grotesk web font.
 - Screens (`screens` object, addressed by hash such as `#/series/<slug>/<photo id>`): Series, Pool, Posts, Pages, Homepage. In Basalt `site/data/basalt.yaml` decides which exist; this site has no such file, so it gets Series, Pool, Posts and Homepage. From 900px wide there are three panes (list, sheet of photos, details); below that, one screen at a time with bottom tabs.
-- **Blue means "in progress":** the selected photo, and anything visitors can't see yet. Photo captions turn blue for edits made since the page was loaded; the publish box always lists everything pending. Don't use it for decoration.
+- **Blue means "not public yet":** it marks anything visitors can't see yet, plus the main button and the control in use. The selected photo gets a plain dark outline, not blue. Photo captions turn blue for edits made since the page was loaded; the publish box always lists everything pending. Don't use it for decoration.
 - Fields with `data-save` save themselves when left (`saveField`); checkboxes with `data-toggle` save on change and flip back if the save fails. Posts, pages and the splash editor have a Save button, and `state.dirty` guards against leaving with unsaved words.
 - Writes go through `queue(key, job)`, one at a time per key. Anything that can touch `settings.yaml` (including deletes, which clean up references) uses the `settings` key because settings are read-modify-write.
 - The API appends uploads to the end of a series; the admin then moves them to the top with `photoOrder` (`putFirst`).
@@ -391,7 +391,11 @@ During local `wrangler pages dev`, logs print to the terminal.
 
 ## Current state (last updated: 2026-12-27)
 
-### v1.7.0 — CURRENT
+### v1.7.1 — CURRENT
+- Pulled from Basalt v0.5.2 (admin only).
+- The selected photo gets a plain, thin dark outline. The hand-drawn blue loop around it is gone.
+
+### v1.7.0
 - Pulled from Basalt v0.5.1 (`functions/`, admin, `head.html`; instance wrangler and content unchanged). There is no `/api/config` here, so the admin falls back to its photo-site defaults and logs one harmless 404.
 - Redesigned admin. Photos sit uncropped on a sheet with their details beside them (full screen on a phone); drag to reorder; Return in a caption moves to the next photo; "Publish changes" replaces "Rebuild" and names what is unpublished; the Homepage screen replaces Settings.
 - `GET /api/staging` also returns `changes`; `GET /api/projects` also returns `coverPhoto`, `preview` and `downloadsDefault`.
