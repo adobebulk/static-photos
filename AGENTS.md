@@ -322,7 +322,7 @@ All routes implemented in `functions/api/[[route]].js`. Write routes stage to `_
 - **Build variant URLs with `partials/asset-url.html`** (`partial "asset-url.html" (dict "photo" $p "file" "600.jpg")`, optional `"key"`). It appends `?v=<rev>` after a rebake, because variants are rewritten in place and `/assets` is cached immutable. Pass an empty `dict` rather than nil when there may be no photo.
 - **og:image / twitter:image** must be absolute. `og.html` uses `absURL` on the root-relative asset path to produce `https://photos.ctsmith.org/assets/<key>/1200.jpg`. (Always JPEG, never AVIF — unfurlers don't render AVIF.)
 - **Homepage** (`index.html`): 4 sections — hero, featured row, series grid, recent posts strip.
-  - Hero: full page width at 16:9, capped at `80vh` tall; the photo is center-cropped to fit. `heroPhotoKey` is split on `/` to get `<series-slug>/<photo-id>`; series page is looked up via `site.GetPage` to find the photo's caption; clicking the hero goes to `/projects/<slug>/<id>/` (always derived, never from `heroLink`); caption renders as a gradient overlay if present.
+  - Hero: left out when its series is hidden or the photo is gone. Otherwise full page width at 16:9, capped at `80vh` tall; the photo is center-cropped to fit. `heroPhotoKey` is split on `/` to get `<series-slug>/<photo-id>`; series page is looked up via `site.GetPage` to find the photo's caption; clicking the hero goes to `/projects/<slug>/<id>/` (always derived, never from `heroLink`); caption renders as a gradient overlay if present.
   - Featured row: supports `type: series`, `post`, or `photo`. Photo type looks up the photo in the series manifest and links to the photo permalink. Recent posts strip deduplicates against featured posts.
 - **Series page** (`projects/section.html`): grid thumbnails (600) + PhotoSwipe full (2400). First 6 eager, rest lazy. Photos with a `body` show a `✦` badge; clicking opens the lightbox; "Full post →" link appears in the lightbox when the current photo has body text.
 - **Per-photo permalink** (`projects/single.html`): `/projects/<slug>/<id>/` — "← Series Title" back link at top; photo is wrapped in a PhotoSwipe anchor (single-item gallery, same CDN and init pattern as series page); prev/next navigation between photos in the series; conditional download link; optional `body` rendered as markdown below.
@@ -361,7 +361,7 @@ During local `wrangler pages dev`, logs print to the terminal.
 - **Cloudflare Access** gates `/admin*` and `/api*` natively on `photos.ctsmith.org`. `static-photos.pages.dev` and its branch previews (`*.static-photos.pages.dev`) serve the same admin and API, and the code has no login check of its own, so **they need the Access policy too**. Added 2026-12-27; keep it if the project is ever renamed or recreated.
 - **ASSETS_BUCKET** (public) serves only finished web variants + originals explicitly marked downloadable. **ORIGINALS_BUCKET** (private, no public domain) holds all originals.
 - **Scoped GitHub token** for the admin's metadata commits — limited to this repo.
-- **All metadata stripped** from published files by default (no GPS leaks).
+- **All metadata stripped** from the published sizes (no GPS leaks). Exception: a photo marked downloadable publishes its untouched original, location included; the admin warns before doing it.
 - RAW originals never enter the pipeline; they stay on the personal backup drive.
 
 ---
@@ -397,6 +397,7 @@ During local `wrangler pages dev`, logs print to the terminal.
 - `GET /api/staging` also returns `changes`; `GET /api/projects` also returns `coverPhoto`, `preview` and `downloadsDefault`.
 - New uploads and photos moved from the pool go to the top of a series instead of the end.
 - Pool photo pages still open for anyone with the link, but are out of the sitemap and RSS and ask search engines not to list them. A hidden series now hides its photo pages.
+- A hidden series' photo no longer shows as the homepage hero. Allowing downloads asks first, because the original keeps its location data and is public at once.
 - Docs: corrected the security model (pages.dev needs its own login) and the README's `ASSETS_R2_PUBLIC_URL` row, which named the private originals bucket. RUNBOOK.md is marked as finished history.
 
 ### v1.6.4
