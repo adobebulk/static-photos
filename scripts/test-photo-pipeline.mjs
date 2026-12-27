@@ -392,5 +392,34 @@ const up4 = await call("POST", ["projects", s8.slug, "photos"], { files: [["d.jp
 check("upload after publish continues at 004 and is pending", up4.body.uploaded?.[0]?.id === "004" && isPending(stagedKey(s8.slug)), up4.body.uploaded?.[0]?.id);
 githubMode = false;
 
+// ── 9. What the admin lists ─────────────────────────────────────────────────
+out("\n[9] series previews and the list of unpublished changes");
+reset();
+const { body: s9 } = await call("POST", ["projects"], { json: { title: "Listing" } });
+await call("POST", ["projects", s9.slug, "photos"], { files: [["a.jpg", jpeg(4000, 3000, "A")], ["b.jpg", jpeg(100, 100, "B")]] });
+await call("PATCH", ["projects", s9.slug], { json: { cover: "002" } });
+const row = (await call("GET", ["projects"])).body.find((p) => p.slug === s9.slug);
+check("series list carries the chosen cover photo", row?.coverPhoto?.id === "002" && row.coverPhoto.key === `${s9.slug}/002`, JSON.stringify(row?.coverPhoto));
+check("series list previews photos in order with sizes", row?.preview?.map((p) => p.id).join() === "001,002" && row.preview[0].width === 4000, JSON.stringify(row?.preview));
+await call("DELETE", ["projects", s9.slug, "photos", "001"]);
+const pend = (await call("GET", ["staging"])).body;
+const has = (path, action) => pend.changes?.some((c) => c.path === path && c.action === action);
+check("staging names the written manifest", has(`site/content/projects/${s9.slug}/_index.md`, "write"), JSON.stringify(pend));
+check("staging names the deleted photo page", has(`site/content/projects/${s9.slug}/001.md`, "delete"), JSON.stringify(pend));
+check("staging counts match the list", pend.files + pend.deletions === pend.changes?.length);
+
+await call("POST", ["projects", s9.slug, "photos"], { files: [["c.jpg", jpeg(100, 100, "C")]] });
+await call("PATCH", ["projects", s9.slug], { json: { photoOrder: ["003", "002", "003"] } });
+check("an id sent twice in an order is kept once", (await call("GET", ["projects", s9.slug, "photos"])).body.map((p) => p.id).join() === "003,002");
+const isHidden = async () => /cascade:\n  draft: true/.test(await manifest(s9.slug));
+check("a hidden series hides its photo pages", await isHidden());
+await call("POST", ["projects", s9.slug, "publish"], { json: { draft: false } });
+check("showing the series shows its photo pages", !(await isHidden()) && /draft: false/.test(await manifest(s9.slug)));
+await call("PATCH", ["projects", s9.slug], { json: { draft: true } });
+check("hiding it again hides them again", await isHidden());
+await call("POST", ["pool"], { files: [["p.jpg", jpeg(100, 100, "P")]] });
+await call("POST", ["pool", "process"], { json: { limit: 1 } });
+check("pool photo pages stay open by link", !/cascade:/.test(await manifest("_pool")));
+
 out(`\n${failures ? failures + " FAILED" : "ALL PASSED"}`);
 process.exit(failures ? 1 : 0);

@@ -1,5 +1,12 @@
 # RUNBOOK — finishing the static-photos migration
 
+> **Status, Dec 2026: this migration is finished and the site is live.** Kept as the record of the account
+> setup. Parts are out of date: the phase table and Phase 2 prompt are history, the `IMAGES` binding was never
+> used (images are resized with `cf.image` fetches), and `DEPLOYMENT-PLAN.md` was deleted. For current
+> behaviour read `CLAUDE.md`.
+
+---
+
 Operator guide for completing the decoupled rebuild. Written 2026-05-22.
 **A new session should read this file, then `CLAUDE.md`, then `DEPLOYMENT-PLAN.md`.**
 This runbook is for *driving the human through the account setup and the final wiring* —
@@ -46,7 +53,7 @@ on the **Pages project → Settings → Functions → Bindings & Variables**.
 | `IMAGES` | Images (transform) binding | Cloudflare resize binding used in the upload pipeline |
 | `GITHUB_TOKEN` | Secret | Fine-grained PAT, scoped to this repo, Contents: read/write |
 | `GITHUB_REPO` | Plain var | `adobebulk/static-photos` |
-| `DEPLOY_HOOK_URL` | Secret | Cloudflare Pages deploy-hook URL (the admin "Rebuild" target). **Secret only** — do not put it in `wrangler.toml [vars]`. |
+| `DEPLOY_HOOK_URL` | Secret | Cloudflare Pages deploy-hook URL (what "Publish changes" in the admin calls). **Secret only** — do not put it in `wrangler.toml [vars]`. |
 | `PUBLIC_ORIGIN` | Plain var | `https://photos.ctsmith.org` — CDN purge URLs |
 | `CF_ACCOUNT_ID` | Plain var | (optional) account ID for admin build-status |
 | `CF_API_TOKEN` | Secret | (optional) Cache Purge and/or Cloudflare Pages Read |
@@ -87,7 +94,8 @@ enter it as a binding/secret in step 6.
 7. **Set up Cloudflare Access** (Zero Trust → Access → Applications): a **self-hosted application**
    on `photos.ctsmith.org` covering paths `/admin*` and `/api*`, with a policy that allows your
    email. Leave `/` and `/assets/*` public. **Do this before Phase 2 ships**, so the admin is never
-   open to the internet.
+   open to the internet. Cover `static-photos.pages.dev` and `*.static-photos.pages.dev` the same way: they
+   serve the same admin and API. (Done 2026-12-27.)
 
 8. **Re-deploy** so the Functions pick up the new bindings (push any commit, or hit the deploy hook).
 
@@ -154,7 +162,7 @@ upload end-to-end, then commit. Do NOT commit any secrets or photos.
 - **No Hugo build-time image processing** (`.Resources` / `.Fill` / `.Resize`).
 - **Don't run Cowork and Claude Code git operations at the same time** — `.git/index.lock` clash.
   Let Claude Code own commits.
-- Keep the **monospace admin UI** and the gallery theme as-is.
+- Keep the gallery theme as-is.
 - The `iceland-2025` series is a **build fixture** with placeholder R2 keys; it's expected to show
   broken images until real photos are uploaded through the admin. Remove it whenever you like.
 - Decisions are settled (single host, Worker compute, AVIF+JPEG, strip-all metadata, copy-to-public
