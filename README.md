@@ -2,7 +2,7 @@
 
 A self-hosted photo gallery for an amateur photographer. A fast static Hugo site for visitors, with a private serverless admin panel for managing photos from a phone or laptop — no always-on server.
 
-Everything runs on **Cloudflare + GitHub**. Photos live in R2 (never git). Metadata commits are text-only. Current version: **1.6.4**
+Everything runs on **Cloudflare + GitHub**. Photos live in R2 (never git). Metadata commits are text-only. Current version: **1.7.0**
 
 Content types: **photo series** (grid + lightbox + per-photo permalinks with optional long-form body text) and **text posts** (pure markdown, no photos required). The homepage supports an optional hero image (with caption overlay, linking to the photo's permalink), a curated featured row (series, posts, or individual photos), the full series grid, and a recent posts strip.
 
@@ -19,7 +19,7 @@ You (phone / laptop)
         3. PUT original → ORIGINALS_BUCKET (private R2)
         4. stage metadata to _pending/ in R2
 
-Admin "Rebuild" button
+Admin "Publish changes" button
   → flushes staged changes → one GitHub commit → Pages build
 
 GitHub (Hugo source + manifests, NO binaries)
@@ -50,8 +50,8 @@ Visitor → photos.ctsmith.org       Pages CDN for HTML
 | Asset storage | Cloudflare R2 — two buckets: `ASSETS_BUCKET` (public variants + downloadable originals) and `ORIGINALS_BUCKET` (private originals + staging area) |
 | Image resizing | Cloudflare Transform via Workers — 600/1200/2400 px AVIF + JPEG, EXIF stripped |
 | Admin backend | Pages Functions (`/api/*`) |
-| Auth | Cloudflare Access (gates `/admin*` and `/api*`) |
-| Deploy trigger | Cloudflare Pages deploy hook (admin "Rebuild" button) |
+| Auth | Cloudflare Access (gates `/admin*` and `/api*` on photos.ctsmith.org, static-photos.pages.dev and its previews) |
+| Deploy trigger | Cloudflare Pages deploy hook (admin "Publish changes" button) |
 
 ---
 
@@ -98,7 +98,7 @@ static-photos/
 │   │   ├── env.js          central binding/var registry (getEnv helper)
 │   │   ├── github.js       GitHub Trees API — atomic multi-file commits
 │   │   ├── manifest.js     front-matter parse/serialize, slugify, ID helpers
-│   │   └── staging.js      _pending/ layer — holds changes until Rebuild
+│   │   └── staging.js      _pending/ layer — holds changes until published
 │   ├── assets/[[path]].js  streams R2 objects, edge-cached immutably
 │   └── api/[[route]].js    admin API router
 ├── admin/
@@ -124,9 +124,11 @@ No image files ever enter `content/` or git. All photos live in R2.
 
 1. **Upload photos** via the admin panel — photos are resized and stored in R2; metadata is staged in `_pending/` (ORIGINALS_BUCKET).
 2. **Edit metadata** (captions, cover, series settings) — all changes are staged.
-3. **Rebuild** — the admin "Rebuild" button flushes all staged changes into one GitHub commit, then pings the Cloudflare Pages deploy hook. Pages rebuilds the site. When `CF_ACCOUNT_ID` and `CF_API_TOKEN` (Pages Read) are set, the rebuild bar polls `GET /api/deploy-status` until the production deploy finishes.
+3. **Publish** — the "Publish changes" button flushes all staged changes into a single GitHub commit, then POSTs to the deploy hook. Cloudflare Pages rebuilds the site (~30 seconds). When `CF_ACCOUNT_ID` and `CF_API_TOKEN` (Pages Read) are set, the admin polls `GET /api/deploy-status` until the production deploy finishes or three minutes elapse.
 
-Staged changes are visible in the admin immediately (the API reads staging before falling back to GitHub). The admin rebuild bar reads pending file/delete counts from `GET /api/staging` on load, so a refresh still shows “Rebuild needed” when `_pending/` is non-empty. Visitors see the updated site after the Pages build completes (~30 s). Destructive photo and series actions also purge affected `/assets/*` URLs so immutable CDN cache entries do not outlive deleted R2 objects. Upload, pool process, and pool-to-series moves persist the relevant manifest after each photo before deleting source objects, so a Worker timeout cannot drop a photo from both places. Photo ids are never reused (each manifest keeps a `lastPhotoId` high-water mark), and every bake transforms from a fresh, unguessable temporary object, so a new upload can never pick up a previously cached image and private originals are never exposed. If a photo ever shows the wrong image, its card's **↻ Re-process** button rebuilds the variants from the stored original. Re-processing bumps the photo's revision, so its public URLs change and visitors' browsers fetch the new image after the next Rebuild. Manifest writes use compare-and-swap, so two admin tabs or a scheduler working at once cannot hand out the same photo id or drop each other's edits.
+Staged changes are visible in the admin immediately (the API reads staging before falling back to GitHub). The admin reads what is pending from `GET /api/staging`, lists it as unpublished changes and marks edited photos in blue. Visitors see the updated site after the Pages build completes (~30 s). Destructive photo and series actions also purge affected `/assets/*` URLs so immutable CDN cache entries do not outlive deleted R2 objects. Upload, pool process, and pool-to-series moves persist the relevant manifest after each photo before deleting source objects, so a Worker timeout cannot drop a photo from both places. Photo ids are never reused (each manifest keeps a `lastPhotoId` high-water mark), and every bake transforms from a fresh, unguessable temporary object, so a new upload can never pick up a previously cached image and private originals are never exposed. If a photo ever shows the wrong image, **Remake this photo** in its details rebuilds the variants from the stored original. Remaking a photo bumps the photo's revision, so its public URLs change and visitors' browsers fetch the new image after the next publish. Manifest writes use compare-and-swap, so two admin tabs or a scheduler working at once cannot hand out the same photo id or drop each other's edits.
+
+Photos in the **pool** aren't listed on the site, in its feeds or in search engines. Once published, a pool photo's own page still opens for anyone with the link, and the links are numbered, so don't use the pool for private photos.
 
 Settings reads can still degrade gracefully when GitHub is unavailable, but settings writes require a readable GitHub baseline unless a staged settings file already exists. This prevents a temporary token or API failure from replacing live settings with defaults. Deploy-status polling stops after three minutes even when Cloudflare continues to report an active build.
 
@@ -141,10 +143,10 @@ Settings reads can still degrade gracefully when GitHub is unavailable, but sett
 | `GITHUB_TOKEN` | Secret | Fine-grained PAT, Contents read/write on this repo |
 | `GITHUB_REPO` | Var | `"owner/repo"` |
 | `DEPLOY_HOOK_URL` | Secret | Cloudflare Pages deploy hook URL (never a wrangler.toml `[vars]` entry) |
-| `ASSETS_R2_PUBLIC_URL` | Var | Public custom domain for ORIGINALS_BUCKET, e.g. `https://r2.photos.ctsmith.org` — used as Transform via Workers source |
+| `ASSETS_R2_PUBLIC_URL` | Var | Public custom domain for **ASSETS_BUCKET**, e.g. `https://r2.photos.ctsmith.org` — used as Transform via Workers source. Never give ORIGINALS_BUCKET a public domain |
 | `PUBLIC_ORIGIN` | Var | Public site origin, `https://photos.ctsmith.org` — used for CDN purge URLs |
 | `CF_ZONE_ID` | Var | (optional) Zone ID for global CDN cache purge |
-| `CF_ACCOUNT_ID` | Var | (optional) Account ID — admin Rebuild bar polls Pages deploy status |
+| `CF_ACCOUNT_ID` | Var | (optional) Account ID — admin polls Pages deploy status after publishing |
 | `CF_API_TOKEN` | Secret | (optional) Cache Purge and/or **Cloudflare Pages Read** |
 | `CF_PAGES_PROJECT` | Var | (optional) Pages project name; defaults to `static-photos` |
 
@@ -154,10 +156,10 @@ See **RUNBOOK.md** for full account setup instructions.
 
 ## Customising
 
-- **Site title, nav label, photographer name, description** — admin Settings panel (or edit `site/data/settings.yaml` directly)
+- **Site title, nav label, photographer name, description** — the admin's Homepage screen (or edit `site/data/settings.yaml` directly)
 - **Colors / typography** — `site/assets/css/input.css` and `tailwind.config.js`
 - **Templates** — `site/themes/gallery/layouts/`
-- **Admin on a phone** — sticky Series/Posts/Pool tabs, Rebuild in the bottom bar, nested sheets stack instead of hiding behind each other. Desktop layout is unchanged.
+- **Admin on a phone** — one screen at a time with Series, Pool, Posts and Homepage tabs; tap a photo to edit it full screen, and use Reorder to drag photos.
 
 ---
 
